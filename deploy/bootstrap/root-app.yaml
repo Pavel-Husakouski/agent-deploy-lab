@@ -1,6 +1,6 @@
-# Корневой Application (app-of-apps): рендерит chart deploy/apps, тот создаёт Application на
-# каждый компонент стенда. make up применяет этот файл и подставляет ветку в targetRevision.
-# Имя не root: Argo CD общий с llm-platform и другими тенантами.
+# Application стенда: одна запись на весь стенд (Redis + агент из deploy/kustomization.yaml),
+# без app-of-apps — для двух компонентов это проще. make up применяет этот файл и подставляет
+# ветку в targetRevision. Имя не root: Argo CD общий с llm-platform и другими тенантами.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -13,14 +13,13 @@ spec:
   source:
     repoURL: https://github.com/Pavel-Husakouski/agent-deploy-lab.git
     targetRevision: main
-    path: deploy/apps
-    helm:
-      valuesObject:
-        targetRevision: main
+    path: deploy
   destination:
     server: https://kubernetes.default.svc
-    namespace: argocd
+    namespace: agent-deploy-lab
   syncPolicy:
     automated:
       prune: true
       selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -37,7 +37,7 @@ llm-platform (новый репо, кластер kind-llm-platform)
         ▼
 agent-deploy-lab (этот репо, тенант)
   make up = проверить платформу → tenant → root-app в общий Argo CD → wait
-  deploy/apps: только agent и redis
+  deploy/kustomization.yaml: Redis + агент (одна Application)
 ```
 
 Контракт тенанта: Secret `platform-llm` в namespace проекта с ключами `LLM_BASE_URL`,
@@ -83,10 +83,10 @@ agent-deploy-lab (этот репо, тенант)
    `litellm.llm:4000` и `langfuse-web.langfuse:3000` теперь приходят из секрета.
 3. Переименовать root-app из `root` в `agent-deploy-lab`, чтобы не конфликтовать с root
    платформы.
-4. `Makefile`: `PLATFORM_DIR ?= ../llm-platform`, контекст `kind-llm-platform`.
-   - `up` проверяет платформу, вызывает `make -C $(PLATFORM_DIR) tenant NAME=agent NS=agent
+4. `Makefile`: `PLATFORM_DIR ?= ../llm-platform`, контекст `llm-platform`.
+   - `up` проверяет платформу, вызывает `make -C $(PLATFORM_DIR) tenant NAME=agent NS=agent-deploy-lab
      BUDGET=1 MODELS=deepseek-flash`, затем применяет root-app и ждёт;
-   - `down` удаляет Application и namespace `agent`, кластер не трогает;
+   - `down` удаляет Application и namespace `agent-deploy-lab`, кластер не трогает;
    - `wait` проверяет только свои Application.
 5. `scripts/k8s-secrets.sh` свести к секретам самого агента или удалить. Удалить
    `scripts/llm-budget.sh`: бюджет теперь меняется через платформу.
@@ -193,7 +193,7 @@ trace, принимается (200). Схема агента (trace пишет L
 - `make llm-budget KEY=agent BUDGET=0`: вызов модели ключом агента даёт
   `422 budget_exceeded`. После `BUDGET=1` снова 200.
 - Повторный `make tenant`: «ключи не пересоздаются», Secret `tenant-agent` не меняется.
-- `make down` агента удаляет Application и namespace `agent`, платформа остаётся Synced/Healthy.
+- `make down` агента удаляет Application и namespace `agent-deploy-lab`, платформа остаётся Synced/Healthy.
   Следующий `make up` берёт тот же ключ, spend продолжается.
 
 Что выяснилось по ходу:

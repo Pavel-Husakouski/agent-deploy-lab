@@ -8,12 +8,12 @@ PLATFORM       := llm-platform
 # Ветка, из которой Argo CD берёт deploy/: make up REVISION=stage-4
 REVISION       ?= main
 WAIT_TIMEOUT   ?= 900
-# Application агента: make wait не ждёт Application платформы и других тенантов.
-APPS           := agent-deploy-lab redis agent
+# Application стенда: make wait не ждёт Application платформы и других тенантов.
+APPS           := agent-deploy-lab
 
-# Тенант платформы: virtual key LiteLLM, проект Langfuse и Secret platform-llm в namespace agent.
+# Тенант платформы: virtual key LiteLLM, проект Langfuse и Secret platform-llm в namespace agent-deploy-lab.
 TENANT         := agent
-NAMESPACE      := agent
+NAMESPACE      := agent-deploy-lab
 BUDGET         ?= 1
 MODELS         ?= deepseek-flash
 
@@ -29,7 +29,7 @@ KUBECTL := kubectl --context $(CONTEXT)
 
 up: platform tenant root wait status
 
-# Удаляет только приложения агента: finalizer root-app снимает agent и redis. Платформа и
+# Удаляет только стенд агента: finalizer Application снимает Redis и Rollout. Платформа и
 # ключи тенанта остаются, следующий make up возьмёт те же ключи.
 down:
 	$(KUBECTL) -n argocd delete application agent-deploy-lab --ignore-not-found --wait
