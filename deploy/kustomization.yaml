@@ -1,0 +1,9 @@
+# Весь стенд агента одной kustomization: Redis + агент (Rollout). Application в
+# deploy/bootstrap/root-app.yaml указывает на этот каталог — app-of-apps не нужен, для двух
+# компонентов это проще. Порядок запуска обеспечивает readinessProbe агента: /healthz отдаёт
+# 503 без Redis, под ждёт Ready, liveness (tcpSocket) его не рестартует.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - redis/redis.yaml
+  - agent

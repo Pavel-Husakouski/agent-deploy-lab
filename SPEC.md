@@ -28,7 +28,7 @@
 - выкатить новую версию canary-релизом и посмотреть автооткат по метрикам;
 - откатить релиз, когда новая версия уже записала state;
 - поднять всю инфраструктуру с нуля одной командой `make up` (k3s + Argo CD, остальное
-  по app-of-apps из git).
+  Argo CD поднимает из git).
 
 **Не-цели:**
 - продуктовое качество ассистента, UI, авторизация пользователей;
@@ -91,7 +91,7 @@ llm-platform (make -C ../llm-platform up, отдельный репо):
 
 bootstrap агента (make up):
   проверка платформы ──> make tenant (virtual key, проект Langfuse, Secret platform-llm)
-  ──> kubectl apply root-app.yaml (agent-deploy-lab) ──> Applications: Redis, agent
+  ──> kubectl apply root-app.yaml (agent-deploy-lab) ──> стенд: Redis + агент
 
 k3s на 192.168.50.195 (кластер llm-platform):
   Argo CD ──(pull)──> GitHub repo: видит новый тег в deploy/
@@ -118,7 +118,7 @@ k3s на 192.168.50.195 (кластер llm-platform):
 | CI                  | GitHub Actions                                                     |
 | Кластер             | k3s на выделенном хосте, общий кластер llm-platform                |
 | Bootstrap           | Makefile: проверка платформы, `make tenant`, root-app              |
-| IaC                 | Argo CD app-of-apps (`deploy/bootstrap/root-app.yaml`)             |
+| IaC                 | Argo CD, одна Application (`deploy/bootstrap/root-app.yaml`)       |
 | CD (GitOps)         | Argo CD                                                            |
 | Выкатка             | Argo Rollouts                                                      |
 | Метрики             | Prometheus (kube-prometheus-stack или минимальный chart)           |
@@ -134,7 +134,7 @@ k3s на 192.168.50.195 (кластер llm-platform):
 | 1  | API + CLI + DeepSeek + Redis, локально через `docker compose`        | база               |
 | 2  | Промпты в файлах, `release.json` с sha256, Dockerfile, `/metrics`    | 1. версионирование |
 | 3  | GitHub Actions: typecheck, vitest, manifest check, promptfoo         | 2. release checks  |
-| 4  | Makefile + Argo CD app-of-apps: Rollouts, Prometheus, Redis из git   | 5. IaC             |
+| 4  | Makefile + Argo CD (одна Application): Rollout, Prometheus, Redis из git | 5. IaC             |
 | 5  | GitOps: CI коммитит тег в `deploy/`, Argo CD синхронизирует          | CD                 |
 | 6  | Canary с AnalysisTemplate, автооткат по метрикам                     | 3. выкатка         |
 | 7  | Сценарии отката: «сломанный» релиз; v2 пишет историю в новом формате | 4. rollback        |

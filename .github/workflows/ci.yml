@@ -49,13 +49,9 @@ jobs:
             | tar xz -C /usr/local/bin kubeconform
           crds='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
           {
-            helm template deploy/apps
+            kubectl kustomize deploy
             echo '---'
             cat deploy/bootstrap/root-app.yaml
-            echo '---'
-            kubectl kustomize deploy/agent
-            echo '---'
-            cat deploy/redis/*.yaml
           } | kubeconform -strict -summary -schema-location default -schema-location "$crds"
 
       - name: release version

@@ -77,8 +77,8 @@ VERSION=$(node -p "require('./release.json').version") GIT_SHA=$(git rev-parse -
 
 Тот же агент в Kubernetes, тенантом [llm-platform](https://github.com/Pavel-Husakouski/llm-platform):
 кластер `llm-platform` (k3s на хосте `192.168.50.195`), Argo CD, LiteLLM, Langfuse, Prometheus
-и Argo Rollouts живут там и общие для всех проектов. Этот репо кладёт в общий Argo CD свой root-app
-`agent-deploy-lab` (app-of-apps), остальное Argo CD синхронизирует из `deploy/` в git.
+и Argo Rollouts живут там и общие для всех проектов. Этот репо кладёт в общий Argo CD свою Application
+`agent-deploy-lab` (одна на весь стенд), Argo CD синхронизирует её из `deploy/` в git.
 
 Нужны `kubectl`, `make` и поднятая платформа с context `llm-platform` в kubeconfig (её
 требования — в README llm-platform). Для управления выкаткой из терминала (`kubectl argo rollouts`) —
@@ -97,7 +97,7 @@ make down                        # удалить агента, платформ
 |---------------|----------------------------------------------------------------------|
 | `make up`     | всё по порядку, идемпотентно; `REVISION=<ветка>` для проверки        |
 |               | `deploy/` из ветки до merge (по умолчанию `main`)                    |
-| `make down`   | удалить root-app (с ним agent и redis) и namespace `agent`           |
+| `make down`   | удалить root-app (с ним agent и redis) и namespace `agent-deploy-lab`           |
 | `make tenant` | `make tenant` платформы: virtual key, проект Langfuse, `platform-llm` |
 | `make status` | состояние Application и подов агента                                 |
 
@@ -109,17 +109,16 @@ up` падает сразу, если кластер недоступен или
 |-------------------------------|----------------------------------------|
 | `http://192.168.50.195:30000` | API агента в k3s (NodePort 30000)      |
 | `http://localhost:13000`      | API агента в `docker compose`          |
+| `https://trainer.llm.internal` | API агента по DNS-имени (edge, HTTPS) |
 
 Argo CD UI, Langfuse, LiteLLM, Prometheus и ClickHouse — на адресах платформы:
 `make -C ../llm-platform status`, пароли там же (`make -C ../llm-platform argocd-password` и
 другие `*-password`).
 
-Что синхронизирует Argo CD (`deploy/apps`, Helm chart с Application на компонент):
+Что синхронизирует Argo CD (одна Application `agent-deploy-lab`, всё из `deploy/kustomization.yaml`):
 
-| Wave | Application | Источник                                           | Namespace |
-|------|-------------|----------------------------------------------------|-----------|
-| 0    | `redis`     | [deploy/redis](deploy/redis): StatefulSet, AOF+PVC | `agent`   |
-| 1    | `agent`     | [deploy/agent](deploy/agent): Rollout, NodePort    | `agent`   |
+- `redis` — [deploy/redis](deploy/redis): StatefulSet, AOF+PVC;
+- `agent` — [deploy/agent](deploy/agent): Rollout с canary и анализом, NodePort.
 
 - У всех Application включены `automated`, `prune` и `selfHeal`: ручная правка в кластере
   откатывается к состоянию из git.
@@ -155,16 +154,16 @@ Argo CD UI, Langfuse, LiteLLM, Prometheus и ClickHouse — на адресах 
   около $0.07). Без неё бывает два исхода. Если серии canary в Prometheus есть, но трафик
   встал, запросы дают NaN, измерение Inconclusive, и Rollout встаёт на паузу; продолжает
   ручной promote: действие `promote-full` у Rollout в UI Argo CD или
-  `kubectl argo rollouts promote agent -n agent` (плагин: `make -C ../llm-platform tools`). Если у
+  `kubectl argo rollouts promote agent-deploy-lab -n agent-deploy-lab` (плагин: `make -C ../llm-platform tools`). Если у
   нового canary-пода не было ни одного запроса, серий нет, запрос пустой, измерение Error, и
   после 5 ошибок подряд (`consecutiveErrorLimit` 4) выкатка прерывается. Повтор — действие
-  `retry` в UI Argo CD или `kubectl argo rollouts retry rollout agent -n agent`, уже под
+  `retry` в UI Argo CD или `kubectl argo rollouts retry rollout agent-deploy-lab -n agent-deploy-lab`, уже под
   нагрузкой.
 
 ```bash
-kubectl --context llm-platform -n agent get rollout agent
-kubectl --context llm-platform -n agent get analysisrun
-kubectl --context llm-platform -n agent describe analysisrun <name>   # значения метрик
+kubectl --context llm-platform -n agent-deploy-lab get rollout agent-deploy-lab
+kubectl --context llm-platform -n agent-deploy-lab get analysisrun
+kubectl --context llm-platform -n agent-deploy-lab describe analysisrun <name>   # значения метрик
 ```
 
 **Плохой релиз.** Учебная переменная `FAULT_ERROR_RATE` (доля от 0 до 1) заставляет `/chat`
@@ -224,7 +223,7 @@ gh workflow run rollback.yml -f tag=0.11.0-<sha7>
 API не теряет (WATCH/MULTI):
 
 ```bash
-kubectl --context llm-platform -n agent port-forward svc/redis 16379:6379 &
+kubectl --context llm-platform -n agent-deploy-lab port-forward svc/redis 16379:6379 &
 npm run migrate:history -- --url redis://localhost:16379 --dry-run
 npm run migrate:history -- --url redis://localhost:16379
 ```
@@ -295,11 +294,11 @@ make -C ../llm-platform llm-budget KEY=agent BUDGET=1   # вернуть
 
 У агента один секрет, своих он не генерирует. `make up` вызывает `make tenant` платформы: при
 первом запуске она заводит virtual key и проект Langfuse `agent`, при повторных только заново
-копирует ключи в namespace `agent`.
+копирует ключи в namespace `agent-deploy-lab`.
 
 | Namespace | Secret         | Что внутри                                                    |
 |-----------|----------------|---------------------------------------------------------------|
-| `agent`   | `platform-llm` | `LLM_BASE_URL`, `LLM_API_KEY` (virtual key), `LANGFUSE_HOST`, |
+| `agent-deploy-lab` | `platform-llm` | `LLM_BASE_URL`, `LLM_API_KEY` (virtual key), `LANGFUSE_HOST`, |
 |           |                | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`                  |
 
 Rollout подключает его через `envFrom`. Ключ DeepSeek, master key LiteLLM и секреты Langfuse
@@ -326,6 +325,10 @@ docker compose up -d --build
 curl -s localhost:13000/healthz
 npm run cli
 ```
+
+Тот же CLI работает по DNS-имени: `API_URL=https://trainer.llm.internal npm run cli`. Сертификат
+edge подписан приватным CA платформы — добавьте его в доверенные или задайте
+`NODE_EXTRA_CA_CERTS=/path/to/ca.crt` (для `curl` — `-k`).
 
 Чтобы всегда ходить в кластер, задайте `export API_URL=http://192.168.50.195:30000` в
 профиле шелла. `npm run load` берёт адрес из того же `API_URL`.
@@ -685,8 +688,8 @@ src/api/main.ts        точка входа API
 src/cli/main.ts        REPL-клиент
 src/cli/input.ts       разбор ввода и выбор действия по этапу тренировки
 src/cli/style.ts       жирный текст для терминала
-deploy/bootstrap/      root-app агента (app-of-apps) для Argo CD платформы
-deploy/apps/           Helm chart: Application на каждый компонент
+deploy/bootstrap/      root-app агента (одна Application) для Argo CD платформы
+deploy/kustomization.yaml  весь стенд одной kustomization (Redis + агент)
 deploy/redis/, agent/  манифесты Redis и агента (Rollout, AnalysisTemplate canary)
 Makefile               make up / down и вспомогательные target-ы
 scripts/               check-manifest.ts, eval.ts (eval gate), load.ts (нагрузка для canary),

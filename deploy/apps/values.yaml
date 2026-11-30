@@ -1,3 +1,0 @@
-# Откуда Argo CD берёт манифесты стенда. targetRevision подменяет make up (REVISION=ветка).
-repoURL: https://github.com/Pavel-Husakouski/agent-deploy-lab.git
-targetRevision: main

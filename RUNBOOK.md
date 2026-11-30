@@ -12,9 +12,9 @@
 
 ```bash
 make -C ../llm-platform tools           # плагин kubectl-argo-rollouts версии контроллера, один раз
-alias k='kubectl --context llm-platform -n agent'
+alias k='kubectl --context llm-platform -n agent-deploy-lab'
 # у плагина флаги идут после имени: kubectl --context ... argo rollouts не работает
-alias kar='kubectl argo rollouts --context llm-platform -n agent'
+alias kar='kubectl argo rollouts --context llm-platform -n agent-deploy-lab'
 API=http://192.168.50.195:30000         # API агента: NodePort 30000 на хосте k3s
 # итог AnalysisRun по метрикам, используется в сценарии 1
 AR='{range .status.metricResults[*]}{.name}: {.phase} {.measurements[*].value}{.message}{"\n"}{end}'
@@ -25,7 +25,7 @@ make -C ../llm-platform argocd-password # пароль admin в UI Argo CD
 | Что               | Где                                                                |
 |-------------------|--------------------------------------------------------------------|
 | API агента        | `http://192.168.50.195:30000`                                      |
-| Argo CD UI        | `http://192.168.50.195:30080`, Application `agent`                 |
+| Argo CD UI        | `http://192.168.50.195:30080`, Application `agent-deploy-lab`                 |
 | Prometheus        | `http://192.168.50.195:30090`                                      |
 | Langfuse          | `http://192.168.50.195:30300`, проект `agent`, теги `release:<v>`  |
 | LiteLLM UI        | `http://192.168.50.195:30400/ui`                                   |
@@ -36,8 +36,8 @@ make -C ../llm-platform argocd-password # пароль admin в UI Argo CD
 
 ```bash
 curl -s $API/healthz                     # release, который отвечает
-kar get rollout agent                               # шаги, ревизии, поды, AnalysisRun
-k get rollout agent -o jsonpath='{.status.phase} {.status.message}{"\n"}'
+kar get rollout agent-deploy-lab                               # шаги, ревизии, поды, AnalysisRun
+k get rollout agent-deploy-lab -o jsonpath='{.status.phase} {.status.message}{"\n"}'
 k get rs -o wide                                    # ReplicaSet → образ, у какого реплики
 k get analysisrun --sort-by=.metadata.creationTimestamp | tail -3
 git fetch -q && git log --oneline -5 origin/main -- deploy/agent/kustomization.yaml
@@ -50,7 +50,7 @@ git fetch -q && git log --oneline -5 origin/main -- deploy/agent/kustomization.y
 - Argo CD опрашивает git раз в несколько минут. Ускорить:
 
   ```bash
-  kubectl --context llm-platform -n argocd annotate application agent \
+  kubectl --context llm-platform -n argocd annotate application agent-deploy-lab \
     argocd.argoproj.io/refresh=normal --overwrite
   ```
 
@@ -59,15 +59,15 @@ git fetch -q && git log --oneline -5 origin/main -- deploy/agent/kustomization.y
 
 | Когда                                         | Плагин                    | UI Argo CD     |
 |-----------------------------------------------|---------------------------|----------------|
-| пауза `InconclusiveAnalysisRun`, причина ясна | `kar promote agent`       | `promote-full` |
-| abort после Error анализа (не было нагрузки)  | `kar retry rollout agent` | `retry`        |
-| остановить выкатку вручную                    | `kar abort agent`         | `abort`        |
+| пауза `InconclusiveAnalysisRun`, причина ясна | `kar promote agent-deploy-lab`       | `promote-full` |
+| abort после Error анализа (не было нагрузки)  | `kar retry rollout agent-deploy-lab` | `retry`        |
+| остановить выкатку вручную                    | `kar abort agent-deploy-lab`         | `abort`        |
 
 - Promote после `Inconclusive` не пропускает анализ: контроллер запускает новый AnalysisRun
   (`<имя>.1`), поэтому нагрузка должна идти. Без плагина и UI тот же promote — патч status:
 
   ```bash
-  k patch rollout agent --subresource=status --type=merge \
+  k patch rollout agent-deploy-lab --subresource=status --type=merge \
     -p '{"status":{"pauseConditions":null}}'
   ```
 
@@ -79,7 +79,7 @@ Rollout: у Application включён `selfHeal`, Argo CD вернёт сост
 
 ## 1. Canary прервался по анализу
 
-**Симптомы.** Application `agent` в Argo CD — Synced, но Degraded. У Rollout фаза `Degraded`,
+**Симптомы.** Application `agent-deploy-lab` в Argo CD — Synced, но Degraded. У Rollout фаза `Degraded`,
 в сообщении `RolloutAborted`. Последний AnalysisRun — `Failed`. Пользователи затронуты мало:
 canary получал около половины трафика минуты две-три. Через полминуты после abort canary-под
 удаляется, stable снова 2/2.
@@ -150,8 +150,8 @@ Rollout остаётся Degraded, пока git не вернут к рабоч�
 
    Merge проходит canary с анализом: нужна нагрузка `npm run load`.
 
-**Проверка.** `k get rollout agent` — 2/2, фаза `Healthy`; `curl -s $API/healthz`
-отвечает версией stable; Application `agent` — Synced, Healthy.
+**Проверка.** `k get rollout agent-deploy-lab` — 2/2, фаза `Healthy`; `curl -s $API/healthz`
+отвечает версией stable; Application `agent-deploy-lab` — Synced, Healthy.
 
 **Что после.** Если причина в отсутствии теста, добавить тест в golden или injection.
 
@@ -193,9 +193,9 @@ Rollout остаётся Degraded, пока git не вернут к рабоч�
 gh workflow run rollback.yml -f tag=<тег>
 gh run list --workflow rollback.yml --limit 1     # id прогона
 gh run watch <id>
-kubectl --context llm-platform -n argocd annotate application agent \
+kubectl --context llm-platform -n argocd annotate application agent-deploy-lab \
   argocd.argoproj.io/refresh=normal --overwrite   # не ждать опроса git
-k get rollout agent -w                            # Ctrl-C, когда 2/2 на новом образе
+k get rollout agent-deploy-lab -w                            # Ctrl-C, когда 2/2 на новом образе
 ```
 
 - `rollback.yml` проверяет формат тега и наличие образа и коммитит тег в `main` с `[skip ci]`.
