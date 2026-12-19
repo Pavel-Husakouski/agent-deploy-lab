@@ -11,7 +11,7 @@ import { decideAction, parseInput, REVIEWED_HINT, type Stage } from './input.js'
 import { boldEnabled, createBoldRenderer } from './style.js';
 
 // Консольный клиент: REPL на readline, ответ API печатается по мере прихода SSE-событий.
-const API_URL = process.env['API_URL'] ?? 'http://localhost:13000';
+const API_URL = process.env['API_URL'] ?? 'https://trainer.llm.internal';
 const STATE_DIR = join(homedir(), '.agent-deploy-lab');
 const ROLE_FILE = join(STATE_DIR, 'role');
 const CLIENT_ID_FILE = join(STATE_DIR, 'client-id');
